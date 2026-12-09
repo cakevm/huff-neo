@@ -903,3 +903,40 @@ fn test_runner_shows_huff_functions_as_internal_calls() {
     assert!(trace.contains("ONLY_OWNER()"), "{trace}");
     assert!(!trace.contains("FAIL()"), "{trace}");
 }
+
+#[test]
+fn test_runner_compiles_a_test_without_the_definitions_it_does_not_use() {
+    let tests = r#"
+        #define fn ADD_ONE() = takes (1) returns (1) { 0x01 add }
+
+        #define test CALLS_ADD_ONE() = {
+            0x05 ADD_ONE() 0x06 eq iszero fail jumpi
+            stop
+            fail: 0x00 dup1 revert
+        }
+
+        #define test CALLS_NOTHING() = {
+            0x01 0x01 eq iszero fail jumpi
+            stop
+            fail: 0x00 dup1 revert
+        }
+    "#;
+    let unused = r#"
+        #define constant UNUSED_CONSTANT = 0x1234
+        #define table UNUSED_TABLE { 0xdeadbeef }
+        #define fn UNUSED_FN() = takes (0) returns (0) { 0xff pop }
+        #define fn UNUSED_CALLER() = takes (0) returns (0) { UNUSED_FN() ADD_ONE() }
+        #define macro UNUSED_MACRO() = takes (0) returns (0) {
+            [UNUSED_CONSTANT] UNUSED_CALLER() __tablestart(UNUSED_TABLE) pop
+        }
+    "#;
+    let with_unused = format!("{tests}{unused}");
+
+    // A test carries only the functions it calls, and no STOP guard when nothing follows it
+    for name in ["CALLS_ADD_ONE", "CALLS_NOTHING"] {
+        let lean = run_source_test(tests, name).unwrap();
+        let full = run_source_test(&with_unused, name).unwrap();
+        assert!(full.passed, "{name} failed: {:?}", full.failures);
+        assert_eq!(full.bytecode, lean.bytecode, "{name} carries code it does not use");
+    }
+}

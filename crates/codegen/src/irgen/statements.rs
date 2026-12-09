@@ -318,7 +318,13 @@ pub fn statement_gen<'a>(
                 let scope_id = huff_neo_utils::scope::ScopeId::new(vec![], 0);
                 jump_table.insert(
                     *offset + stack_swaps.len() + 3, // PUSH2 + 2 bytes + stack_swaps.len()
-                    vec![Jump { label: format!("goto_{}", ir_macro.name), bytecode_index: 0, span: s.span.clone(), scope_id }],
+                    vec![Jump {
+                        label: format!("goto_{}", ir_macro.name),
+                        bytecode_index: 0,
+                        span: s.span.clone(),
+                        scope_id,
+                        function: Some(ir_macro.name.clone()),
+                    }],
                 );
 
                 // Get span info for this statement
@@ -664,7 +670,10 @@ pub fn statement_gen<'a>(
             // Get the scope for this jump
             let scope_id = scope_mgr.current_scope();
 
-            jump_table.insert(*offset, vec![Jump { label: label.to_string(), bytecode_index: 0, span: s.span.clone(), scope_id }]);
+            jump_table.insert(
+                *offset,
+                vec![Jump { label: label.to_string(), bytecode_index: 0, span: s.span.clone(), scope_id, function: None }],
+            );
             bytes.push_with_offset(
                 *offset,
                 Bytes::JumpPlaceholder(JumpPlaceholderData::new(label.to_string(), PushOpcode::Push2, String::new())),
