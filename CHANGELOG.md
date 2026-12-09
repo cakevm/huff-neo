@@ -3,7 +3,7 @@
 # Huff Neo Compiler changelog
 
 ## [1.7.3] - 2026-12-09
-- Fix the Windows ARM64 build of `hnc`, which failed to compile.
+- Fix the Windows ARM64 build, which LLVM failed on for the evm2 interpreter loop.
 
 ## [1.7.2] - 2026-12-09
 - Open `hnc test --debug` in Foundry's SolDB debugger, which replaces its previous terminal debugger.
