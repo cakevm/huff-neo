@@ -1,6 +1,6 @@
 use alloy_primitives::{Address, U256};
+use evm2::interpreter::op::{JUMP, JUMPDEST};
 use foundry_evm::traces::{CallTraceStep, DecodedInternalCall, DecodedTraceStep, SparsedTraceArena};
-use revm::bytecode::opcode::{JUMP, JUMPDEST};
 
 /// An outlined Huff function (`#define fn`) of a compiled test, which traces show as an internal call
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub fn decode_huff_internal_calls(arena: &mut SparsedTraceArena, address: Addres
             if steps[i].op.get() != JUMPDEST || steps[i - 1].op.get() != JUMP {
                 continue;
             }
-            let pc = steps[i].pc;
+            let pc = steps[i].pc as usize;
 
             // A jump back to the JUMPDEST after a calling jump returns from that call
             if let Some(depth) = open.iter().rposition(|call| call.jump_pc + 1 == pc) {
@@ -60,13 +60,13 @@ pub fn decode_huff_internal_calls(arena: &mut SparsedTraceArena, address: Addres
                     args: Some(top_of_stack(&steps[call.start + 1], function.takes)),
                     return_data: (function.returns > 0).then(|| top_of_stack(&steps[i], function.returns)),
                 };
-                steps[call.start].decoded = Some(Box::new(DecodedTraceStep::InternalCall(decoded, i)));
+                *steps[call.start].decoded_mut() = DecodedTraceStep::InternalCall(decoded, i);
                 open.truncate(depth);
                 continue;
             }
 
             if let Some(function) = functions.iter().position(|function| function.entry_pc == pc) {
-                open.push(OpenCall { function, start: i - 1, jump_pc: steps[i - 1].pc });
+                open.push(OpenCall { function, start: i - 1, jump_pc: steps[i - 1].pc as usize });
             }
         }
     }

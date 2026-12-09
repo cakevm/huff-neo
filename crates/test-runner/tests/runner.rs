@@ -1,17 +1,16 @@
 use alloy_primitives::{Address, KECCAK256_EMPTY, U256, address, hex, keccak256};
+use evm2::SpecId;
 use foundry_evm::constants::{CALLER, TEST_CONTRACT_ADDRESS};
-use foundry_evm::core::evm::EthEvmNetwork;
 use foundry_evm::executors::Executor;
 use foundry_evm::traces::{InternalTraceMode, TraceRequirements, render_trace_arena_inner};
 use huff_neo_lexer::Lexer;
 use huff_neo_parser::Parser;
+use huff_neo_test_runner::EthEvmNetwork;
 use huff_neo_test_runner::prelude::{
     DecoratorError, DecoratorErrorKind, Outcome, RunnerError, TestResult, TestRunner, TestStatus, decode_huff_internal_calls,
 };
 use huff_neo_utils::file::full_file_source::FullFileSource;
 use huff_neo_utils::prelude::{Contract, EVMVersion, SupportedEVMVersions, Token};
-use revm::DatabaseRef;
-use revm::primitives::hardfork::SpecId;
 
 #[test]
 fn test_runner_return() {
@@ -71,7 +70,7 @@ fn test_runner_revert() {
 /// Test runner configured for the given hardfork, including its gas schedule.
 fn runner_with_spec(spec: SpecId) -> TestRunner {
     let mut runner = TestRunner::default();
-    runner.env.evm_env.cfg_env.set_spec_and_mainnet_gas_params(spec);
+    runner.env.set_spec(spec);
     runner
 }
 
@@ -267,10 +266,7 @@ fn test_runner_stores_slots_of_other_addresses() {
     let mut executor = new_executor();
     let result = run_source_test_in(&mut executor, source, "T").unwrap();
     assert_eq!(result.return_data, Some(format!("{:064x}", 0x2b)));
-    assert_eq!(
-        executor.backend().storage_ref(address!("0000000000000000000000000000000000001000"), U256::from(1)).unwrap(),
-        U256::from(0x2a)
-    );
+    assert_eq!(executor.backend().storage(address!("0000000000000000000000000000000000001000"), U256::from(1)).unwrap(), U256::from(0x2a));
 }
 
 #[test]
@@ -676,9 +672,9 @@ fn test_runner_applies_nonce_decorator() {
     let mut executor = new_executor();
     let result = run_source_test_in(&mut executor, source, "T").unwrap();
     assert!(result.passed, "{:?}", result.failures);
-    assert_eq!(executor.backend().basic_ref(OTHER).unwrap().unwrap().nonce, 5);
+    assert_eq!(executor.backend().basic(OTHER).unwrap().unwrap().nonce, 5);
     // Like Foundry, the test call itself does not count as a transaction of the sender
-    assert_eq!(executor.backend().basic_ref(TestRunner::default().env.tx.caller).unwrap().unwrap().nonce, 7);
+    assert_eq!(executor.backend().basic(TestRunner::default().env.caller()).unwrap().unwrap().nonce, 7);
 }
 
 #[test]

@@ -14,11 +14,10 @@ use huff_neo_utils::{
     prelude::EVMVersion,
 };
 use serde::{Deserialize, Serialize};
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 
 /// Input configuration for the Huff compiler
 #[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
 pub struct CompilerInput {
     evm_version: Option<String>,
     sources: Vec<String>,
@@ -30,7 +29,6 @@ pub struct CompilerInput {
 
 /// Compiled artifact for a Huff contract
 #[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
 pub struct CompilerArtifact {
     bytecode: String,
     runtime: String,
@@ -41,15 +39,22 @@ pub struct CompilerArtifact {
 
 /// Output from the Huff compiler
 #[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
 pub struct CompilerOutput {
     errors: Option<Vec<String>>,
     contracts: Option<HashMap<String, CompilerArtifact>>,
 }
 
 /// Compiles contracts with typed input and output
+///
+/// Fails when the input does not match `CompilerInput`; errors of the compilation itself are
+/// returned in the output.
 #[wasm_bindgen]
-pub fn compile(input: CompilerInput) -> CompilerOutput {
+pub fn compile(input: Ts<CompilerInput>) -> Result<Ts<CompilerOutput>, JsError> {
+    Ok(compile_input(input.to_rust()?).into_ts()?)
+}
+
+/// Compiles the contracts of the input, returning the artifacts or the compilation errors
+fn compile_input(input: CompilerInput) -> CompilerOutput {
     let evm_version = EVMVersion::from(input.evm_version);
 
     let compiler = Compiler::new_in_memory(

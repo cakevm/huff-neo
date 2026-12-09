@@ -22,18 +22,20 @@ pub mod outcome;
 /// The module that shows Huff functions as internal calls in traces
 pub mod internal;
 
+use alloy_primitives::hex;
 use alloy_primitives::map::AddressHashMap;
+use evm2::SpecId;
 use foundry_compilers::{compilers::solc::SolcLanguage, multi::MultiCompilerLanguage};
-use foundry_debugger::Debugger;
+use foundry_debugger::DebuggerBuilder;
 use foundry_evm::traces::TraceKind;
+use foundry_evm_core::ic::PcIcMap;
 use foundry_evm_traces::debug::{ArtifactData, ContractSources, SourceData};
-use revm::primitives::hardfork::SpecId;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use crate::runner::{Env, TestRunner, cheats_config};
+pub use foundry_evm::core::evm::EthEvmNetwork;
 pub use foundry_evm::inspectors::CheatsConfig;
-pub use revm::context::TxEnv;
 
 /// Prelude wraps all modules within the crate
 pub mod prelude {
@@ -43,7 +45,7 @@ pub mod prelude {
 /// A vector of shared references to test macro definitions
 pub type TestMacros<'t> = Vec<&'t MacroDefinition>;
 
-/// Returns the REVM hardfork that matches a Huff EVM version
+/// Returns the EVM hardfork that matches a Huff EVM version
 pub fn spec_id_for(version: &SupportedEVMVersions) -> SpecId {
     match version {
         SupportedEVMVersions::Paris => SpecId::MERGE,
@@ -103,12 +105,13 @@ impl<'t> HuffTester<'t> {
         }
 
         // Execute our tests and return a vector of the results
+        // Every test starts from its own copy of the same chain, which is forked at most once
+        let backend = self.runner.new_backend()?;
         let results = self
             .macros
             .into_iter()
             .map(|macro_def| {
-                // Every test gets its own executor; each one must fork the same chain state
-                let mut executor = self.runner.new_executor()?;
+                let mut executor = self.runner.executor_on(backend.clone());
                 self.runner.run_test(&mut executor, macro_def, self.ast)
             })
             .collect::<Result<Vec<TestResult>, RunnerError>>();
@@ -144,7 +147,7 @@ impl<'t> HuffTester<'t> {
         }
 
         // Create ContractSources if we have source maps
-        let mut debugger_builder = Debugger::builder().traces(traces.iter().filter(|(t, _)| t.is_execution()).cloned().collect());
+        let mut debugger_builder = DebuggerBuilder::new().traces(traces.iter().filter(|(t, _)| t.is_execution()).cloned().collect());
 
         // Add identified contracts and source maps for debugging
         let mut identified_contracts = AddressHashMap::default();
@@ -173,7 +176,6 @@ impl<'t> HuffTester<'t> {
                             language: MultiCompilerLanguage::Solc(SolcLanguage::Solidity),
                             path: PathBuf::from(file_path),
                             contract_definitions: vec![(file_name, 0..source_content.len())],
-                            debug_scopes: Vec::new(),
                         };
                         file_map.insert(file_id as u32, Arc::new(source_data));
                     }
@@ -189,7 +191,6 @@ impl<'t> HuffTester<'t> {
                         language: MultiCompilerLanguage::Solc(SolcLanguage::Solidity),
                         path: PathBuf::from("test.huff"),
                         contract_definitions: vec![("test".to_string(), 0..source_code.len())],
-                        debug_scopes: Vec::new(),
                     };
                     file_map.insert(0u32, Arc::new(source_data));
                 }
@@ -205,9 +206,10 @@ impl<'t> HuffTester<'t> {
 
                 if let Some(source_map_parsed) = parsed_source_map {
                     // Create PcIcMap from bytecode if available
-                    let pc_ic_map = test_result.bytecode.as_ref().and_then(|bytecode_hex| {
-                        alloy_primitives::hex::decode(bytecode_hex).ok().map(|bytes| foundry_evm_core::ic::PcIcMap::new(&bytes))
-                    });
+                    let pc_ic_map = test_result
+                        .bytecode
+                        .as_ref()
+                        .and_then(|bytecode_hex| hex::decode(bytecode_hex).ok().map(|bytes| PcIcMap::new(&bytes)));
 
                     // Add artifact data for the contract
                     // The build_id should match the key in sources_by_id
@@ -218,6 +220,7 @@ impl<'t> HuffTester<'t> {
                         source_map_runtime: Some(source_map_parsed),
                         pc_ic_map: pc_ic_map.clone(),
                         pc_ic_map_runtime: pc_ic_map,
+                        via_ir: Some(false),
                     };
 
                     // Try adding artifacts by both name AND address
@@ -233,9 +236,7 @@ impl<'t> HuffTester<'t> {
 
         debugger_builder = debugger_builder.identified_contracts(identified_contracts).sources(contracts_sources);
 
-        let mut debugger = debugger_builder.build();
-
-        debugger.try_run_tui().map_err(|e| RunnerError::GenericError(format!("{e:?}")))?;
+        debugger_builder.run(None).map_err(|e| RunnerError::GenericError(format!("{e:?}")))?;
 
         results
     }

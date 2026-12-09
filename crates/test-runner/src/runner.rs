@@ -1,14 +1,20 @@
 use crate::prelude::{EnvOverrides, Failure, HuffFunction, Outcome, RunnerError, SpecContext, TestResult, TestSpec, TestStatus};
 use crate::spec::skipped;
-use alloy_evm::EvmEnv;
-use alloy_primitives::{Address, Bytes, U256, hex};
-use foundry_evm::backend::{Backend, DatabaseExt};
+use alloy_primitives::{Address, Bytes, TxKind, U256, hex};
+use evm2::bytecode::Bytecode;
+use evm2::ethereum::intrinsic_and_floor_gas;
+use evm2::interpreter::InstrStop;
+use evm2::{SpecId, Version};
+use foundry_config::Config;
+use foundry_config::figment::Figment;
+use foundry_evm::backend::Backend;
 use foundry_evm::constants::CALLER;
 use foundry_evm::core::decode::SkipReason;
-use foundry_evm::core::evm::EthEvmNetwork;
+use foundry_evm::core::evm::{EthEvmFactory, EthEvmNetwork, EvmEnvFor, FoundryEvmFactory, TransactionRequestFor};
 use foundry_evm::executors::{Executor, ExecutorBuilder, RawCallResult};
 use foundry_evm::fork::CreateFork;
 use foundry_evm::inspectors::CheatsConfig;
+use foundry_evm::opts::EvmOpts;
 use foundry_evm::traces::TraceRequirements;
 use foundry_evm_networks::NetworkConfigs;
 use huff_neo_codegen::Codegen;
@@ -16,14 +22,6 @@ use huff_neo_utils::ast::huff::MacroDefinition;
 use huff_neo_utils::bytecode::LabelIndices;
 use huff_neo_utils::prelude::{Contract, EVMVersion, deploy_bootstrap};
 use huff_neo_utils::scope::ScopeManager;
-use revm::context::TxEnv;
-use revm::context::result::HaltReason;
-use revm::context_interface::block::BlobExcessGasAndPrice;
-use revm::context_interface::cfg::GasParams;
-use revm::context_interface::cfg::gas_params::Eip2780TxInfo;
-use revm::interpreter::SuccessOrHalt;
-use revm::primitives::hardfork::SpecId;
-use revm::state::Bytecode;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -31,11 +29,33 @@ use std::sync::Arc;
 /// Foundry's default `--initial-balance`: 2^96 - 1 wei
 const DEFAULT_INITIAL_BALANCE: U256 = U256::from_limbs([u64::MAX, u32::MAX as u64, 0, 0]);
 
-/// Container for EVM environment (cfg + block) and transaction.
-#[derive(Clone, Debug, Default)]
+/// The chain and transaction settings every test call starts from
+#[derive(Clone, Debug)]
 pub struct Env {
-    pub evm_env: EvmEnv,
-    pub tx: TxEnv,
+    /// The hardfork, runtime limits and block the tests run in
+    pub evm_env: EvmEnvFor<EthEvmNetwork>,
+    /// The defaults of each test call, such as its sender, gas limit and gas price
+    pub tx: TransactionRequestFor<EthEvmNetwork>,
+}
+
+impl Default for Env {
+    /// A local chain with the settings of Foundry's default config
+    fn default() -> Self {
+        let opts: EvmOpts = Figment::from(Config::default()).extract().expect("Foundry's default config has valid EVM options");
+        Self { evm_env: opts.local_evm_env::<EthEvmNetwork>(), tx: opts.local_tx_request::<EthEvmNetwork>() }
+    }
+}
+
+impl Env {
+    /// The sender of the test calls, Foundry's default sender unless one is set
+    pub fn caller(&self) -> Address {
+        self.tx.from.unwrap_or(CALLER)
+    }
+
+    /// Switches the hardfork, with the gas parameters of that hardfork
+    pub fn set_spec(&mut self, spec: SpecId) {
+        self.evm_env = EthEvmFactory::default().env_with_spec(self.evm_env, spec);
+    }
 }
 
 /// Runs test macros on Foundry's executor, with its cheatcodes, tracer and log collector.
@@ -67,10 +87,7 @@ pub struct TestRunner {
 
 impl Default for TestRunner {
     fn default() -> Self {
-        // Send from Foundry's default sender, as `hnc test` does
-        let mut env = Env::default();
-        env.tx.caller = CALLER;
-        Self::new(env, None, EVMVersion::default(), Arc::new(cheats_config(CheatsConfig::default())))
+        Self::new(Env::default(), None, EVMVersion::default(), Arc::new(cheats_config(CheatsConfig::default())))
     }
 }
 
@@ -97,21 +114,29 @@ impl TestRunner {
         }
     }
 
-    /// A fresh executor for one test, on an empty chain or the runner's fork
+    /// The chain the tests start from: empty, or the runner's fork. Clones of it share the fork's
+    /// connection and cache, so each test can start from a clone without fetching the fork again.
+    pub fn new_backend(&self) -> Result<Backend<EthEvmNetwork>, RunnerError> {
+        Backend::spawn(self.fork.clone(), self.env.evm_env).map_err(|e| RunnerError::GenericError(format!("Failed to spawn backend: {e}")))
+    }
+
+    /// A fresh executor for one test, on a new backend
     pub fn new_executor(&self) -> Result<Executor<EthEvmNetwork>, RunnerError> {
-        let backend = Backend::spawn(self.fork.clone()).map_err(|e| RunnerError::GenericError(format!("Failed to spawn backend: {e}")))?;
-        let executor = ExecutorBuilder::<EthEvmNetwork>::new()
-            .inspectors(|stack| {
-                let stack = stack
-                    .cheatcodes(self.cheats_config.clone())
-                    .trace_requirements(self.trace_requirements)
-                    .enable_isolation(self.isolation);
-                if self.collect_logs || self.live_logs { stack.logs(self.live_logs) } else { stack }
-            })
-            .spec_id(self.env.evm_env.cfg_env.spec)
-            .gas_limit(self.env.tx.gas_limit)
-            .build(self.env.evm_env.clone(), self.env.tx.clone(), backend, self.networks);
-        Ok(executor)
+        Ok(self.executor_on(self.new_backend()?))
+    }
+
+    /// An executor for one test, starting from the state of the given backend
+    pub fn executor_on(&self, backend: Backend<EthEvmNetwork>) -> Executor<EthEvmNetwork> {
+        let mut builder = ExecutorBuilder::<EthEvmNetwork>::new().inspectors(|stack| {
+            let stack =
+                stack.cheatcodes(self.cheats_config.clone()).trace_requirements(self.trace_requirements).enable_isolation(self.isolation);
+            if self.collect_logs || self.live_logs { stack.logs(self.live_logs) } else { stack }
+        });
+        // Without a gas limit, a call may use all the gas of its block
+        if let Some(gas_limit) = self.env.tx.gas {
+            builder = builder.gas_limit(gas_limit);
+        }
+        builder.build(self.env.evm_env, self.env.tx.clone(), backend, self.networks)
     }
 
     /// Set the balance of an account.
@@ -125,9 +150,8 @@ impl TestRunner {
         let (bootstrap_code, _) = deploy_bootstrap(code.len() / 2, 0);
         let bootstrap = decode_hex(&format!("{bootstrap_code}{code}"), "bytecode")?;
 
-        let sender = self.env.tx.caller;
+        let sender = self.env.caller();
         self.set_balance(executor, sender, self.initial_balance)?;
-        use_sender_nonce(executor, sender)?;
         let deployed = executor
             .deploy(sender, bootstrap, U256::ZERO, None)
             .map_err(|e| RunnerError::DeploymentError(format!("Deployment failed: {e}")))?;
@@ -143,9 +167,10 @@ impl TestRunner {
         value: U256,
         data: String,
     ) -> Result<TestResult, RunnerError> {
-        self.set_balance(executor, self.env.tx.caller, self.initial_balance)?;
+        let caller = self.env.caller();
+        self.set_balance(executor, caller, self.initial_balance)?;
         let calldata = decode_hex(&data, "calldata")?;
-        self.call_from(name, executor, self.env.tx.caller, transact_to, value, calldata)
+        self.call_from(name, executor, caller, transact_to, value, calldata)
     }
 
     /// Perform a call to a deployed contract from the given sender, in the executor's current
@@ -159,8 +184,8 @@ impl TestRunner {
         value: U256,
         calldata: Bytes,
     ) -> Result<TestResult, RunnerError> {
-        // The sender may be the deployer of the test or an address set by a `caller` decorator
-        use_sender_nonce(executor, sender)?;
+        // The sender may be the deployer of the test or an address set by a `caller` decorator; the
+        // executor sends with its current nonce
         let result =
             executor.transact_raw(sender, transact_to, calldata, value).map_err(|e| RunnerError::TransactError(format!("{e:?}")))?;
 
@@ -187,7 +212,7 @@ impl TestRunner {
         Ok(TestResult {
             name,
             return_data,
-            gas: result.gas_used.saturating_sub(call_base_gas(executor.spec_id(), value)),
+            gas: result.gas_used.saturating_sub(call_base_gas(&executor.evm_env().version, sender, transact_to, value)),
             status: TestStatus::from_outcome(&outcome, passed),
             revert_reason,
             passed,
@@ -243,7 +268,7 @@ impl TestRunner {
             None => {
                 // Like forge, a fresh sender deploys the test with nonce 1, so the test runs at
                 // Foundry's test contract address
-                let sender = self.env.tx.caller;
+                let sender = self.env.caller();
                 if executor.get_nonce(sender).map_err(db_error)? == 0 {
                     executor.set_account_nonce(sender, 1).map_err(db_error)?;
                 }
@@ -259,8 +284,9 @@ impl TestRunner {
         // Apply the setup requested by the test decorator. The sender is funded first, so a `deal`
         // to the sender sets its balance instead. The environment is applied after the deployment,
         // which resets it.
-        let spec = TestSpec::from_decorator(m.decorator.as_ref(), &contract, SpecContext { this: address, caller: self.env.tx.caller })?;
-        let sender = spec.env.caller.unwrap_or(self.env.tx.caller);
+        let caller = self.env.caller();
+        let spec = TestSpec::from_decorator(m.decorator.as_ref(), &contract, SpecContext { this: address, caller })?;
+        let sender = spec.env.caller.unwrap_or(caller);
         apply_env_overrides(executor, &self.env, &spec.env);
         self.set_balance(executor, sender, self.initial_balance)?;
         for slot in &spec.storage {
@@ -323,22 +349,16 @@ fn huff_functions(contract: &Contract, label_indices: &LabelIndices) -> Vec<Huff
         .collect()
 }
 
-/// Sends the next transaction of the sender with its current nonce
-fn use_sender_nonce(executor: &mut Executor<EthEvmNetwork>, sender: Address) -> Result<(), RunnerError> {
-    let nonce = executor.get_nonce(sender).map_err(db_error)?;
-    executor.tx_env_mut().nonce = nonce;
-    Ok(())
-}
-
-/// How a call ended, with Foundry's exit reason turned back into the EVM's halt reason, so
-/// `OutOfGas` covers every kind of out-of-gas halt
+/// How a call ended, from the reason the EVM stopped. A specific kind of out-of-gas halt is reported
+/// within `OutOfGas`, such as `OutOfGas(MemoryOOG)`, so `OutOfGas` names all of them.
 fn outcome_of(result: &RawCallResult<EthEvmNetwork>) -> Outcome {
     let data = hex::encode(&result.result);
-    match result.exit_reason.map(SuccessOrHalt::<HaltReason>::from) {
-        Some(SuccessOrHalt::Success(_)) => Outcome::Return { data },
-        Some(SuccessOrHalt::Revert) => Outcome::Revert { data },
-        Some(SuccessOrHalt::Halt(reason)) => Outcome::Halt { reason: format!("{reason:?}") },
-        other => Outcome::Halt { reason: format!("{other:?}") },
+    match result.exit_reason {
+        Some(stop) if stop.is_success() => Outcome::Return { data },
+        Some(stop) if stop.is_revert() => Outcome::Revert { data },
+        Some(stop) if stop.is_out_of_gas() && stop != InstrStop::OutOfGas => Outcome::Halt { reason: format!("OutOfGas({stop:?})") },
+        Some(stop) => Outcome::Halt { reason: format!("{stop:?}") },
+        None => Outcome::Halt { reason: String::from("None") },
     }
 }
 
@@ -392,48 +412,47 @@ fn apply_env_overrides(executor: &mut Executor<EthEvmNetwork>, env: &Env, overri
         prevrandao,
         slot_number,
     } = *overrides;
-    let mut block = env.evm_env.block_env.clone();
+    let mut block = env.evm_env.block;
 
     if let Some(gas_limit) = gas_limit {
         executor.set_gas_limit(gas_limit);
         // A transaction may not use more gas than its block allows
-        block.gas_limit = block.gas_limit.max(gas_limit);
+        block.gas_limit = block.gas_limit.max(U256::from(gas_limit));
     }
     if let Some(number) = block_number {
-        block.number = number;
+        block.number = U256::from(number);
     }
     if let Some(timestamp) = timestamp {
-        block.timestamp = timestamp;
+        block.timestamp = U256::from(timestamp);
     }
     if let Some(basefee) = basefee {
-        block.basefee = basefee;
+        block.basefee = U256::from(basefee);
     }
     if let Some(blob_gasprice) = blob_basefee {
-        block.blob_excess_gas_and_price = Some(BlobExcessGasAndPrice { excess_blob_gas: 0, blob_gasprice });
+        block.blob_basefee = U256::from(blob_gasprice);
     }
     if let Some(coinbase) = coinbase {
         block.beneficiary = coinbase;
     }
     if let Some(chain_id) = chain_id {
-        executor.evm_env_mut().cfg_env.chain_id = chain_id;
+        executor.evm_env_mut().set_chain_id(chain_id);
     }
     if let Some(prevrandao) = prevrandao {
-        block.prevrandao = Some(prevrandao);
+        block.prevrandao = prevrandao.into();
     }
     if let Some(slot_number) = slot_number {
-        block.slot_num = slot_number;
+        block.slot_num = U256::from(slot_number);
     }
 
-    executor.evm_env_mut().block_env = block.clone();
+    executor.evm_env_mut().block = block;
     executor.inspector_mut().set_block(block);
-    executor.inspector_mut().set_gas_price(gas_price.unwrap_or(env.tx.gas_price));
+    executor.inspector_mut().set_gas_price(gas_price.or(env.tx.gas_price).unwrap_or_default());
 }
 
 /// Intrinsic gas of a call transaction to another account, excluding calldata and access lists
 ///
 /// This is 21000 before Amsterdam. From Amsterdam (EIP-2780) it is the sender base cost plus a cold
 /// access of the recipient, and an extra charge when value is transferred.
-fn call_base_gas(spec: SpecId, value: U256) -> u64 {
-    let eip2780 = spec.is_enabled_in(SpecId::AMSTERDAM).then_some(Eip2780TxInfo { value, is_self_transfer: false });
-    GasParams::new_spec(spec).initial_tx_gas(&[], false, 0, 0, 0, eip2780).initial_regular_gas
+fn call_base_gas(version: &Version, sender: Address, to: Address, value: U256) -> u64 {
+    intrinsic_and_floor_gas(version, sender, TxKind::Call(to), &Bytes::new(), 0, 0, value).0
 }

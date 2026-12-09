@@ -55,7 +55,6 @@ use std::{collections::BTreeMap, fmt};
 /// The ABI of the generated code.
 #[derive(Default, Serialize, Deserialize, Debug, PartialEq, Eq, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Abi {
     /// The constructor
     pub constructor: Option<Constructor>,
@@ -190,7 +189,6 @@ impl From<huff::Contract> for Abi {
 /// A function definition.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Function {
     /// The function name
     pub name: String,
@@ -209,7 +207,6 @@ pub struct Function {
 /// An Event definition.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Event {
     /// The event name
     pub name: String,
@@ -224,7 +221,6 @@ pub struct Event {
 /// Event parameters.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct EventParam {
     /// The parameter name
     pub name: String,
@@ -239,7 +235,6 @@ pub struct EventParam {
 /// An Error definition.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Error {
     /// The error name
     pub name: String,
@@ -252,7 +247,6 @@ pub struct Error {
 /// The contract constructor
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Constructor {
     /// Constructor inputs
     pub inputs: Vec<FunctionParam>,
@@ -263,7 +257,6 @@ pub struct Constructor {
 /// A generic function parameter
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct FunctionParam {
     /// The function parameter name
     pub name: String,
@@ -278,7 +271,6 @@ pub struct FunctionParam {
 /// The type of function parameter
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[cfg_attr(feature = "wasm", tsify(into_wasm_abi, from_wasm_abi))]
 pub enum FunctionParamType {
     /// An address
     Address,

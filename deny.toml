@@ -27,10 +27,6 @@ ignore = [
   # maintained drop-in replacement in the pinned dependency graph.
   # https://rustsec.org/advisories/RUSTSEC-2024-0436
   "RUSTSEC-2024-0436",
-  # crossbeam-utils: invalid pointer deref in the `fmt::Pointer` impl for `Atomic`/`Shared`.
-  # No fixed release exists yet (0.8.22 is latest) and hnc never debug-formats those types.
-  # https://rustsec.org/advisories/RUSTSEC-2026-0204
-  "RUSTSEC-2026-0204",
   # git2: potential UB in `Remote::list()`. Only pulled transitively (shadow-rs build-time git
   # info, foundry); hnc does not call the affected API and no newer 0.20.x release is available.
   # https://rustsec.org/advisories/RUSTSEC-2026-0183
@@ -39,19 +35,20 @@ ignore = [
   # transitive-only exposure as above; not reachable from hnc and no fixed release available.
   # https://rustsec.org/advisories/RUSTSEC-2026-0184
   "RUSTSEC-2026-0184",
-  # quick-xml: quadratic duplicate-attribute check and unbounded namespace allocation. Only a
-  # build-dependency of soldeer's email parser (via foundry); no fixed release is available
-  # through that path.
-  # https://rustsec.org/advisories/RUSTSEC-2026-0194
-  # https://rustsec.org/advisories/RUSTSEC-2026-0195
-  "RUSTSEC-2026-0194",
-  "RUSTSEC-2026-0195",
   # crypto-bigint: timing variability in operations meant to be constant-time. 0.7.x is updated
   # to the fixed 0.7.6, but 0.5.5 stays pinned by alloy-signer -> k256 -> elliptic-curve 0.13 and
   # the 0.5 line has no fix. hnc never signs with a secret key, and verifying a signature only
   # handles public data, so a timing leak exposes nothing.
   # https://rustsec.org/advisories/RUSTSEC-2026-0387
   "RUSTSEC-2026-0387",
+  # chrono is unmaintained. Pulled in by foundry's crates for timestamp formatting, with no
+  # maintained replacement in that graph. The advisory reports no vulnerability.
+  # https://rustsec.org/advisories/RUSTSEC-2026-0543
+  "RUSTSEC-2026-0543",
+  # pin-utils is unmaintained. Only reached through nix 0.26 under foundry; it is a small set of
+  # pinning macros superseded by `core::pin::pin!`, and the advisory reports no vulnerability.
+  # https://rustsec.org/advisories/RUSTSEC-2026-0441
+  "RUSTSEC-2026-0441",
 ]
 yanked = "warn"
 
