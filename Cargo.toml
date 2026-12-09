@@ -11,7 +11,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/cakevm/huff-neo"
 rust-version = "1.100"
-version = "1.7.1"
+version = "1.7.2"
 
 [workspace.dependencies]
 huff-neo-codegen = { path = "crates/codegen" }
