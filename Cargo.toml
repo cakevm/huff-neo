@@ -11,7 +11,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/cakevm/huff-neo"
 rust-version = "1.100"
-version = "1.7.2"
+version = "1.7.3"
 
 [workspace.dependencies]
 huff-neo-codegen = { path = "crates/codegen" }
@@ -129,9 +129,10 @@ reth-codecs-derive = { git = "https://github.com/paradigmxyz/reth-core", rev = "
 reth-primitives-traits = { git = "https://github.com/paradigmxyz/reth-core", rev = "5dabd396f4b041b0bde4104e449bbaa39ff1d99e" }
 reth-zstd-compressors = { git = "https://github.com/paradigmxyz/reth-core", rev = "5dabd396f4b041b0bde4104e449bbaa39ff1d99e" }
 
-# evm2 — one revision for the whole graph (must match foundry v1.10.1). Cargo rejects a patch from
-# the same source, so this goes through the pre-transfer URL that GitHub redirects to alloy-rs/evm2.
+# evm2 — one revision for the whole graph (foundry v1.10.1's 35aa328 plus a fix that lets the
+# interpreter compile for Windows ARM64, where LLVM rejects its loop alignment). Switch back to
+# foundry's revision once the fix is upstream.
 [patch."https://github.com/alloy-rs/evm2"]
-evm2 = { git = "https://github.com/DaniPopes/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f" }
-evm2-inspectors = { git = "https://github.com/DaniPopes/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f" }
-evm2-macros = { git = "https://github.com/DaniPopes/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f" }
+evm2 = { git = "https://github.com/cakevm/evm2", rev = "9a894baf4b5ded383d2b20c707b33c134c4c5234" }
+evm2-inspectors = { git = "https://github.com/cakevm/evm2", rev = "9a894baf4b5ded383d2b20c707b33c134c4c5234" }
+evm2-macros = { git = "https://github.com/cakevm/evm2", rev = "9a894baf4b5ded383d2b20c707b33c134c4c5234" }
