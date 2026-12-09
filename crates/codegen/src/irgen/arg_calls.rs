@@ -456,6 +456,7 @@ pub fn bubble_arg_call<'a>(
                                         bytecode_index: 0,
                                         span: target_macro_invoc.1.span.clone(),
                                         scope_id,
+                                        function: None,
                                     }],
                                 );
                                 *offset += 3;
@@ -712,7 +713,10 @@ pub fn bubble_arg_call<'a>(
                 .unwrap_or((0, AstSpan(vec![])));
 
             let scope_id = scope_mgr.parent_scope();
-            jump_table.insert(invoc_offset, vec![Jump { label: arg_name.to_owned(), bytecode_index: 0, span: new_span, scope_id }]);
+            jump_table.insert(
+                invoc_offset,
+                vec![Jump { label: arg_name.to_owned(), bytecode_index: 0, span: new_span, scope_id, function: None }],
+            );
             bytes.push_with_offset(
                 *offset,
                 Bytes::JumpPlaceholder(JumpPlaceholderData::new(arg_name.to_owned(), PushOpcode::Push2, String::new())),

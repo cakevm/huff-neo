@@ -127,7 +127,13 @@ pub fn builtin_function_gen<'a>(
                     // Table not embedded - use placeholder for end-placement
                     tracing::debug!(target: "codegen", "Creating table instance for {} at offset {}", table_name, *offset);
                     let scope_id = scope_mgr.current_scope();
-                    table_instances.push(Jump { label: table_name.to_owned(), bytecode_index: *offset, span: bf.span.clone(), scope_id });
+                    table_instances.push(Jump {
+                        label: table_name.to_owned(),
+                        bytecode_index: *offset,
+                        span: bf.span.clone(),
+                        scope_id,
+                        function: None,
+                    });
 
                     bytes.push_with_offset(
                         *offset,

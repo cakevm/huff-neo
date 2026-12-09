@@ -402,6 +402,7 @@ impl BytecodeSegments {
                                     bytecode_index: code_index,
                                     span: jump.span.clone(),
                                     scope_id: jump.scope_id.clone(),
+                                    function: jump.function.clone(),
                                 });
                             }
                             Err(err_msg) => {
@@ -568,11 +569,13 @@ pub struct Jump {
     pub span: AstSpan,
     /// The scope where the jump was made
     pub scope_id: ScopeId,
+    /// The function (outlined macro) this jump calls, if any
+    pub function: Option<String>,
 }
 
 impl Default for Jump {
     fn default() -> Self {
-        Self { label: String::new(), bytecode_index: 0, span: AstSpan::default(), scope_id: ScopeId::new(vec![], 0) }
+        Self { label: String::new(), bytecode_index: 0, span: AstSpan::default(), scope_id: ScopeId::new(vec![], 0), function: None }
     }
 }
 

@@ -23,7 +23,7 @@ use huff_neo_utils::{
     types::EToken,
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::Path,
     sync::Arc,
@@ -831,8 +831,9 @@ impl Codegen {
         if is_top_level {
             let bytes_before = bytes.len();
             // A test may end by running off its code, which must stop instead of entering the
-            // functions and code tables appended after it
-            let has_appended_code = contract.macros.values().any(|m| m.outlined) || !utilized_tables.is_empty();
+            // functions and code tables appended after it. Functions are only appended when called.
+            let calls_function = jump_table.values().flatten().any(|jump| jump.function.is_some());
+            let has_appended_code = calls_function || !utilized_tables.is_empty();
             if macro_def.test && has_appended_code {
                 bytes.push_with_offset(offset, Bytes::Raw(Opcode::Stop.to_string()));
                 offset += 1;
@@ -1189,12 +1190,38 @@ impl Codegen {
         Ok(FilledJumps { bytes: filtered_bytes, unmatched_jumps, label_indices, offset_mapping })
     }
 
+    /// Functions (outlined macros) a top-level macro can reach, in definition order
+    ///
+    /// A function is reached when the macro calls it, directly or through the macros it invokes, or
+    /// when a reached function calls it.
+    fn called_functions<'a>(
+        evm_version: &EVMVersion,
+        contract: &'a Contract,
+        scope_mgr: &mut ScopeManager<'a>,
+        jump_table: &JumpTable,
+    ) -> Result<Vec<&'a MacroDefinition>, CodegenError> {
+        let callee = |jump: &Jump| jump.function.as_deref().and_then(|name| contract.macros.get(name));
+        let mut called = HashSet::new();
+        let mut pending: Vec<&MacroDefinition> = jump_table.values().flatten().filter_map(callee).collect();
+        while let Some(function) = pending.pop() {
+            if !called.insert(function.name.as_str()) {
+                continue;
+            }
+            // Calls made by the function stay unresolved in its code
+            scope_mgr.push_macro(function, 0);
+            let res = Codegen::macro_to_bytecode(evm_version, function, contract, scope_mgr, 0, false)?;
+            pending.extend(res.unmatched_jumps.iter().filter_map(callee));
+        }
+        Ok(contract.macros.values().filter(|m| called.contains(m.name.as_str())).collect())
+    }
+
     /// Helper associated function to append functions to the end of the bytecode.
     ///
     /// ## Overview
     ///
-    /// Iterates over the contract's functions, generates their bytecode, fills unmatched jumps &
-    /// label indices, and appends the functions' bytecode to the end of the contract's bytecode.
+    /// Iterates over the functions the macro can reach, generates their bytecode, fills unmatched
+    /// jumps & label indices, and appends the functions' bytecode to the end of the contract's
+    /// bytecode.
     ///
     /// On success, passes ownership of `bytes` back to the caller.
     /// On failure, returns a CodegenError.
@@ -1209,9 +1236,10 @@ impl Codegen {
         table_instances: &mut Jumps,
         mut bytes: BytecodeSegments,
     ) -> Result<BytecodeSegments, CodegenError> {
+        let functions = Codegen::called_functions(evm_version, contract, scope_mgr, jump_table)?;
+
         // First pass: Pre-register all function goto_ labels at their future offsets
         // This allows nested function calls to resolve correctly
-        let functions: Vec<_> = contract.macros.values().filter(|m| m.outlined).collect();
         let mut current_offset = *offset;
         let goto_scope_id = huff_neo_utils::scope::ScopeId::new(vec![], 0);
 
@@ -1219,7 +1247,7 @@ impl Codegen {
         // Store the calculated offset for each function
         let mut function_offsets: Vec<(&MacroDefinition, usize)> = Vec::new();
 
-        for macro_def in &functions {
+        for macro_def in functions {
             // Register the goto_ label at the current offset
             if let Err(err_msg) = label_indices.insert(format!("goto_{}", macro_def.name.clone()), current_offset, &goto_scope_id) {
                 // This shouldn't happen for auto-generated goto_ labels - indicates a compiler bug
