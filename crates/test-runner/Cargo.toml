@@ -2,6 +2,7 @@
 name = "huff-neo-test-runner"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 readme.workspace = true
 repository.workspace = true
 license.workspace = true
@@ -15,19 +16,18 @@ keywords = ["bytecode", "compiler", "evm", "huff", "rust"]
 huff-neo-codegen.workspace = true
 huff-neo-utils.workspace = true
 
-
-alloy-evm.workspace = true
 alloy-primitives.workspace = true
 clap.workspace = true
 comfy-table.workspace = true
+evm2.workspace = true
 eyre.workspace = true
 foundry-compilers.workspace = true
+foundry-config.workspace = true
 foundry-debugger.workspace = true
 foundry-evm.workspace = true
 foundry-evm-core.workspace = true
 foundry-evm-networks.workspace = true
 foundry-evm-traces.workspace = true
-revm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

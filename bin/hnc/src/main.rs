@@ -12,13 +12,15 @@ use crate::arguments::base::TestCommands;
 use crate::arguments::base::{HuffArgs, LabelFormat, get_input};
 use crate::arguments::constants::parse_constant_overrides;
 use clap::{CommandFactory, Parser};
-use comfy_table::{Cell, Color, Row, Table, modifiers::UTF8_ROUND_CORNERS, presets::UTF8_FULL};
+use comfy_table::{Cell, Color, Row, Table, presets::UTF8_FULL};
 use foundry_cli::utils::LoadConfig;
+use foundry_evm::core::evm::EthEvmFactory;
+use foundry_evm::opts::{ExecutionSpecContext, resolve_execution_spec};
 use foundry_evm_traces::{InternalTraceMode, TraceRequirements};
 use huff_neo_codegen::Codegen;
 use huff_neo_core::Compiler;
 use huff_neo_test_runner::{
-    CheatsConfig, Env, HuffTester, TestRunner, TxEnv, cheats_config,
+    CheatsConfig, Env, EthEvmNetwork, HuffTester, TestRunner, cheats_config,
     prelude::{TestStatus, print_test_report},
     spec_id_for,
 };
@@ -212,7 +214,7 @@ fn main() {
 
             // Format the label indices nicely in a table
             let mut table = Table::new();
-            table.load_preset(UTF8_FULL).apply_modifier(UTF8_ROUND_CORNERS);
+            table.load_style(UTF8_FULL.with_rounded_corners());
             table
                 .set_header(vec![Cell::new("Jump Label").fg(Color::Cyan), Cell::new("Program counter offset (in hex)").fg(Color::Cyan)])
                 .add_rows(bytecode_res.label_indices.iter().flat_map(|(label, scoped_labels)| {
@@ -251,29 +253,32 @@ fn main() {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let mut any_failed = false;
 
+        // Every contract runs on the same chain, so its environment and fork are resolved once
+        let (evm_env, tx, fork_context) = rt.block_on(evm_opts.env_with_fork_context::<EthEvmNetwork>()).unwrap();
+        let mut env = Env { evm_env, tx };
+
+        // Set the sender address if provided.
+        if let Some(sender) = test_args.evm.sender {
+            env.tx.from = Some(sender);
+        }
+
+        // Pick the hardfork as forge does, from the foundry config and the fork. An explicit
+        // `--evm-version` overrides both, so tests execute with the same rules they were compiled for.
+        let spec_context = fork_context
+            .as_ref()
+            .map_or(ExecutionSpecContext::Local, |context| ExecutionSpecContext::fork(context.source_chain_id, context.hardfork));
+        let explicit_spec = evm_version_override.map(|v| spec_id_for(v.version()));
+        resolve_execution_spec::<EthEvmFactory>(config.evm_version, config.hardfork, &mut env.evm_env, spec_context, explicit_spec);
+        let fork = evm_opts.get_fork(&config, env.evm_env.chain_id(), fork_context.map(|context| context.block_number));
+
+        // With --decode-internal, calls of Huff functions are found from the recorded jumps and their stack
+        let decode_internal = if test_args.decode_internal { InternalTraceMode::Simple } else { InternalTraceMode::None };
+        let cheats_config = Arc::new(cheats_config(CheatsConfig::new(&config, evm_opts.clone(), None, None, false)));
+
         for contract in &contracts {
-            let (evm_env, tx_env, resolved_fork): (_, TxEnv, _) = rt.block_on(evm_opts.env_resolved()).unwrap();
-            let mut env = Env { evm_env, tx: tx_env };
-
-            // Set the sender address if provided.
-            if let Some(sender) = test_args.evm.sender {
-                env.tx.caller = sender;
-            }
-
-            // An explicit `--evm-version` overrides the hardfork from the foundry config, so tests
-            // execute with the same rules they were compiled for.
-            let evm_spec = evm_version_override.map_or_else(|| config.evm_spec_id(), |v| spec_id_for(v.version()));
-            env.evm_env.cfg_env.set_spec_and_mainnet_gas_params(evm_spec);
-
-            // With --decode-internal, calls of Huff functions are found from the recorded jumps and their stack
-            let decode_internal = if test_args.decode_internal { InternalTraceMode::Simple } else { InternalTraceMode::None };
-
-            let chain_id = env.evm_env.cfg_env.chain_id;
-
             // Like forge: console logs from -vv, call traces from -vvv, storage changes from
             // -vvvvv; the debugger needs every step
-            let cheats_config = cheats_config(CheatsConfig::new(&config, evm_opts.clone(), None, None, false));
-            let mut runner = TestRunner::new(env, test_args.target_address, evm_version, Arc::new(cheats_config));
+            let mut runner = TestRunner::new(env.clone(), test_args.target_address, evm_version, cheats_config.clone());
             runner.trace_requirements = TraceRequirements::none()
                 .with_calls(test_args.verbosity >= 3)
                 .with_state_changes(test_args.verbosity >= 5)
@@ -284,7 +289,7 @@ fn main() {
             runner.isolation = evm_opts.isolate;
             runner.initial_balance = evm_opts.initial_balance;
             runner.networks = evm_opts.networks;
-            runner.fork = evm_opts.get_fork_resolved(&config, chain_id, resolved_fork.as_ref());
+            runner.fork = fork.clone();
 
             let tester = HuffTester::new(contract, test_args.match_.clone(), runner, test_args.debug);
 

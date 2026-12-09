@@ -10,7 +10,7 @@ homepage = "https://huff-neo.rs"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/cakevm/huff-neo"
-rust-version = "1.98"
+rust-version = "1.100"
 version = "1.7.1"
 
 [workspace.dependencies]
@@ -21,53 +21,54 @@ huff-neo-parser = { path = "crates/parser" }
 huff-neo-test-runner = { path = "crates/test-runner" }
 huff-neo-utils = { path = "crates/utils" }
 
-cfg-if = "1.0.4"
-clap = { version = "4.6.1", features = ["derive"] }
-comfy-table = "7.2.2"
-eyre = "0.6.12"
-indexmap = "2.14.0"
-itertools = "0.14.0"
-js-sys = { version = "0.3.99" }
-lazy_static = "1.5.0"
-phf = { version = "0.13.1", features = ["macros"] }
-rand = "0.10.1"
-regex = "1.12.3"
+cfg-if = "1.0.5"
+clap = { version = "4.6.10", features = ["derive"] }
+comfy-table = "8.0.1"
+eyre = "0.6.14"
+indexmap = "2.14.2"
+itertools = "0.15.0"
+js-sys = { version = "0.3.107" }
+lazy_static = "1.5.1"
+phf = { version = "0.14.0", features = ["macros"] }
+rand = "0.10.5"
+regex = "1.13.2"
 
 shadow-rs = "2.0.0"
-thiserror = "2.0.18"
-tokio = "1.52.3"
+thiserror = "2.0.21"
+tokio = "1.54.1"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt"] }
-walkdir = "2.5.0"
-wasm-bindgen = "0.2.122"
+walkdir = "3.1.0"
+wasm-bindgen = "0.2.130"
 yansi = "1.0.1"
 
 # alloy
-alloy-dyn-abi = { version = "1.7.0", default-features = false }
-alloy-evm = { version = "0.39.0", default-features = false }
-alloy-primitives = { version = "1.7.0", default-features = false, features = ["std"] }
+alloy-dyn-abi = { version = "1.7.3", default-features = false }
+alloy-primitives = { version = "1.7.3", default-features = false, features = ["std"] }
 
-# revm
-revm = { version = "43.0.2", default-features = false, features = ["optional_no_base_fee"] }
+# evm2 (must match foundry v1.10.1)
+evm2 = { git = "https://github.com/alloy-rs/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f", default-features = false, features = [
+  "std",
+] }
 
 # foundry
-foundry-cli = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
+foundry-cli = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
 foundry-compilers = { version = "0.21.0", default-features = false }
-foundry-config = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
-foundry-debugger = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
-foundry-evm = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
-foundry-evm-core = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
-foundry-evm-networks = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
-foundry-evm-traces = { git = "https://github.com/foundry-rs/foundry", tag = "v1.8.6" }
+foundry-config = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
+foundry-debugger = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
+foundry-evm = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
+foundry-evm-core = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
+foundry-evm-networks = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
+foundry-evm-traces = { git = "https://github.com/foundry-rs/foundry", tag = "v1.10.1" }
 
 # serde
-serde = { version = "1.0.228", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde-wasm-bindgen = "0.6.5"
-serde_json = "1.0.150"
+serde_json = "1.0.157"
 strum = "0.28.0"
 strum_macros = "0.28.0"
-toml = { version = "1.1.2", default-features = false, features = ["parse", "serde"] }
-tsify = { version = "0.5.6", features = ["js"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
+tsify = { version = "0.5.8", features = ["js"] }
 
 # dev
 assert_cmd = "2.2.2"
@@ -96,23 +97,41 @@ inherits = "release"
 lto = "fat"
 
 [patch.crates-io]
-# solar (must match foundry v1.8.6)
-solar-compiler = { git = "https://github.com/paradigmxyz/solar", rev = "83214bb3a96e42e75cc9d08fcd69e061b396b68f" }
+# solar (must match foundry v1.10.1)
+solar-compiler = { git = "https://github.com/paradigmxyz/solar", tag = "v0.3.1" }
 
-# foundry-core (must match foundry v1.8.6)
-foundry-block-explorers = { git = "https://github.com/foundry-rs/foundry-core", rev = "39c03a49ade2f74a6e97e2af308283a42d78d302" }
-foundry-compilers = { git = "https://github.com/foundry-rs/foundry-core", rev = "39c03a49ade2f74a6e97e2af308283a42d78d302" }
-foundry-fork-db = { git = "https://github.com/foundry-rs/foundry-core", rev = "39c03a49ade2f74a6e97e2af308283a42d78d302" }
-foundry-wallets = { git = "https://github.com/foundry-rs/foundry-core", rev = "39c03a49ade2f74a6e97e2af308283a42d78d302" }
+# foundry-core (must match foundry v1.10.1)
+foundry-block-explorers = { git = "https://github.com/foundry-rs/foundry-core", rev = "e0be70939316a8d4e3a7b8658d5249702eb45f01" }
+foundry-compilers = { git = "https://github.com/foundry-rs/foundry-core", rev = "e0be70939316a8d4e3a7b8658d5249702eb45f01" }
+foundry-fork-db = { git = "https://github.com/foundry-rs/foundry-core", rev = "e0be70939316a8d4e3a7b8658d5249702eb45f01" }
+foundry-wallets = { git = "https://github.com/foundry-rs/foundry-core", rev = "4d183274aed94cccbac20d8871916d7abc1036e2" }
 
-# op-alloy / alloy-op-evm (must match foundry v1.8.6)
-alloy-op-evm = { git = "https://github.com/foundry-rs/optimism", rev = "206d26cedb9d861b983d89fc71e1122187dfa877" }
-alloy-op-hardforks = { git = "https://github.com/foundry-rs/optimism", rev = "206d26cedb9d861b983d89fc71e1122187dfa877" }
-op-alloy-consensus = { git = "https://github.com/foundry-rs/optimism", rev = "206d26cedb9d861b983d89fc71e1122187dfa877" }
-op-alloy-network = { git = "https://github.com/foundry-rs/optimism", rev = "206d26cedb9d861b983d89fc71e1122187dfa877" }
-op-alloy-rpc-types = { git = "https://github.com/foundry-rs/optimism", rev = "206d26cedb9d861b983d89fc71e1122187dfa877" }
+# alloy-core (must match foundry v1.10.1)
+alloy-dyn-abi = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-json-abi = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-primitives = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-sol-macro = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-sol-macro-expander = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-sol-macro-input = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-sol-type-parser = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+alloy-sol-types = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
+syn-solidity = { git = "https://github.com/alloy-rs/core", rev = "1e17055e111d087cd303186f9c4eeaee9af11684" }
 
-# tempo — unify crates.io versions (pulled by mpp) with foundry's git rev
-tempo-alloy = { git = "https://github.com/tempoxyz/tempo", rev = "6ef1f812c9ddcbe90a88ada73944012520942d26" }
-tempo-contracts = { git = "https://github.com/tempoxyz/tempo", rev = "6ef1f812c9ddcbe90a88ada73944012520942d26" }
-tempo-primitives = { git = "https://github.com/tempoxyz/tempo", rev = "6ef1f812c9ddcbe90a88ada73944012520942d26" }
+# op-alloy (must match foundry v1.10.1)
+alloy-op-hardforks = { git = "https://github.com/foundry-rs/optimism", rev = "502f4baaaf7eb90d1e57919c4f0d3e1a6226df6c" }
+op-alloy-consensus = { git = "https://github.com/foundry-rs/optimism", rev = "502f4baaaf7eb90d1e57919c4f0d3e1a6226df6c" }
+op-alloy-network = { git = "https://github.com/foundry-rs/optimism", rev = "502f4baaaf7eb90d1e57919c4f0d3e1a6226df6c" }
+op-alloy-rpc-types = { git = "https://github.com/foundry-rs/optimism", rev = "502f4baaaf7eb90d1e57919c4f0d3e1a6226df6c" }
+
+# reth-core (must match foundry v1.10.1)
+reth-codecs = { git = "https://github.com/paradigmxyz/reth-core", rev = "5dabd396f4b041b0bde4104e449bbaa39ff1d99e" }
+reth-codecs-derive = { git = "https://github.com/paradigmxyz/reth-core", rev = "5dabd396f4b041b0bde4104e449bbaa39ff1d99e" }
+reth-primitives-traits = { git = "https://github.com/paradigmxyz/reth-core", rev = "5dabd396f4b041b0bde4104e449bbaa39ff1d99e" }
+reth-zstd-compressors = { git = "https://github.com/paradigmxyz/reth-core", rev = "5dabd396f4b041b0bde4104e449bbaa39ff1d99e" }
+
+# evm2 — one revision for the whole graph (must match foundry v1.10.1). Cargo rejects a patch from
+# the same source, so this goes through the pre-transfer URL that GitHub redirects to alloy-rs/evm2.
+[patch."https://github.com/alloy-rs/evm2"]
+evm2 = { git = "https://github.com/DaniPopes/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f" }
+evm2-inspectors = { git = "https://github.com/DaniPopes/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f" }
+evm2-macros = { git = "https://github.com/DaniPopes/evm2", rev = "35aa32800b147b00e616d4e1869a3835aa86701f" }

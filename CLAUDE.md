@@ -176,7 +176,7 @@ When making changes to language features or behavior, always update the correspo
 
 ## Version and Dependencies
 
-- Rust 1.98+ required
+- Rust 1.100+ required
 - Uses Alloy for Ethereum types (replacing ethers)
-- Foundry's EVM executor (on REVM) for tests
+- Foundry's EVM executor (on evm2) for tests
 - Foundry integration for testing infrastructure

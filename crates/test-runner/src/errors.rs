@@ -1,7 +1,5 @@
 use huff_neo_utils::ast::span::AstSpan;
 use huff_neo_utils::error::{CodegenError, CompilerError};
-use revm::context::result::EVMError;
-use std::convert::Infallible;
 use thiserror::Error;
 
 /// A Runner error
@@ -24,12 +22,6 @@ pub enum RunnerError {
 
     #[error("Evm transact error with err={0}")]
     TransactError(String),
-
-    #[error(transparent)]
-    EVMError(#[from] EVMError<Infallible>),
-
-    #[error(transparent)]
-    EVMErrorDB(#[from] EVMError<foundry_evm::backend::DatabaseError>),
 }
 
 impl From<CodegenError> for RunnerError {

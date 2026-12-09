@@ -2,6 +2,7 @@
 name = "huff-neo-parser"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 readme.workspace = true
 repository.workspace = true
 license.workspace = true
@@ -12,9 +13,11 @@ Parser Crate for the Huff-Language
 keywords = ["bytecode", "compiler", "evm", "huff", "rust"]
 
 [dependencies]
-huff-neo-lexer.workspace = true
 huff-neo-utils.workspace = true
 
 alloy-primitives.workspace = true
 indexmap.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+huff-neo-lexer.workspace = true

@@ -222,8 +222,7 @@ impl<'a> ScopeManager<'a> {
             path.push(self.frames[0].macro_def.name.clone());
 
             // Subsequent elements include invocation offset for uniqueness
-            for i in 1..=target_depth {
-                let frame = &self.frames[i];
+            for frame in &self.frames[1..=target_depth] {
                 path.push(format!("{}_{}", frame.macro_def.name, frame.offset));
             }
 

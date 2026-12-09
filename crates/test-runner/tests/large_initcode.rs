@@ -1,8 +1,8 @@
 //! Deploys a constructor larger than 64 KiB, which Amsterdam allows (EIP-7954) and which needs
 //! PUSH3 jump targets.
 
-use alloy_primitives::{U256, hex};
-use foundry_evm::backend::DatabaseError;
+use alloy_primitives::{Bytes, U256, hex};
+use evm2::{SpecId, Version};
 use huff_neo_codegen::Codegen;
 use huff_neo_lexer::Lexer;
 use huff_neo_parser::Parser;
@@ -10,12 +10,6 @@ use huff_neo_test_runner::prelude::TestRunner;
 use huff_neo_utils::file::file_source::FileSource;
 use huff_neo_utils::file::full_file_source::FullFileSource;
 use huff_neo_utils::prelude::{EVMVersion, SupportedEVMVersions, Token};
-use revm::context::result::{ExecutionResult, Output};
-use revm::context::{TransactTo, TxEnv};
-use revm::database::{CacheDB, EmptyDBTyped};
-use revm::primitives::hardfork::SpecId;
-use revm::state::AccountInfo;
-use revm::{Context, ExecuteCommitEvm, MainBuilder, MainContext};
 use std::sync::Arc;
 
 /// The constructor jumps forward and backward across 64 KiB of INVALID opcodes, also from inside a
@@ -61,24 +55,23 @@ fn compile_amsterdam(source: &str) -> (String, String) {
     (artifact.bytecode, artifact.runtime)
 }
 
-/// Sends a contract creation transaction with the given initcode.
-fn deploy(spec: SpecId, initcode: &str) -> Result<ExecutionResult, String> {
-    let mut db = CacheDB::<EmptyDBTyped<DatabaseError>>::default();
+/// Sends a contract creation transaction with the given initcode, under the code size limits of
+/// the hardfork on mainnet, and returns the runtime code it deployed
+fn deploy(spec: SpecId, initcode: &str) -> Result<Bytes, String> {
     let mut runner = TestRunner::default();
-    runner.env.evm_env.cfg_env.set_spec_and_mainnet_gas_params(spec);
-    runner.env.evm_env.cfg_env.disable_base_fee = true;
-    db.insert_account_info(runner.env.tx.caller, AccountInfo { balance: U256::MAX, ..Default::default() });
+    runner.env.set_spec(spec);
+    // Foundry lifts the code size limits; this test checks the mainnet ones
+    let mainnet = Version::new(spec);
+    runner.env.evm_env.version.max_code_size = mainnet.max_code_size;
+    runner.env.evm_env.version.max_initcode_size = mainnet.max_initcode_size;
+    runner.env.tx.gas = Some(16_000_000);
 
-    let tx = TxEnv {
-        caller: runner.env.tx.caller,
-        kind: TransactTo::Create,
-        data: hex::decode(initcode).unwrap().into(),
-        gas_limit: 16_000_000,
-        chain_id: Some(runner.env.evm_env.cfg_env.chain_id),
-        ..Default::default()
-    };
-    let mut evm = Context::mainnet().with_cfg(runner.env.evm_env.cfg_env.clone()).with_db(&mut db).build_mainnet();
-    evm.transact_commit(tx).map_err(|e| format!("{e:?}"))
+    let mut executor = runner.new_executor().map_err(|e| format!("{e:?}"))?;
+    let sender = runner.env.caller();
+    executor.set_balance(sender, U256::MAX).map_err(|e| format!("{e:?}"))?;
+    let deployed = executor.deploy(sender, hex::decode(initcode).unwrap().into(), U256::ZERO, None).map_err(|e| format!("{e:?}"))?;
+    let account = executor.backend().basic(deployed.address).map_err(|e| format!("{e:?}"))?;
+    Ok(account.and_then(|account| account.code).map(|code| code.original_bytes()).unwrap_or_default())
 }
 
 #[test]
@@ -87,12 +80,8 @@ fn test_deploy_constructor_beyond_64k() {
     assert!(initcode.len() / 2 > 0x10000, "the constructor must be larger than 64 KiB");
     assert!(initcode.starts_with("62") && &initcode[8..10] == "56", "the first jump must use PUSH3: {}", &initcode[..10]);
 
-    match deploy(SpecId::AMSTERDAM, &initcode).unwrap() {
-        ExecutionResult::Success { output: Output::Create(code, Some(_)), .. } => {
-            assert_eq!(hex::encode(code), runtime, "the deployed code must be the runtime");
-        }
-        other => panic!("deployment failed: {other:?}"),
-    }
+    let code = deploy(SpecId::AMSTERDAM, &initcode).unwrap();
+    assert_eq!(hex::encode(code), runtime, "the deployed code must be the runtime");
 }
 
 #[test]
@@ -100,5 +89,5 @@ fn test_constructor_beyond_64k_exceeds_pre_amsterdam_initcode_limit() {
     // Before Amsterdam, initcode is limited to 48 KiB (EIP-3860), so the same deployment fails
     let (initcode, _) = compile_amsterdam(LARGE_CONSTRUCTOR);
     let error = deploy(SpecId::OSAKA, &initcode).unwrap_err();
-    assert!(error.contains("CreateInitCodeSizeLimit"), "unexpected error: {error}");
+    assert!(error.contains("initcode size limit"), "unexpected error: {error}");
 }

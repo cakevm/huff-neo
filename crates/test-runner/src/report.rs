@@ -1,6 +1,6 @@
 use crate::prelude::{HuffFunction, Outcome, ReportKind, TestResult, TestStatus, decode_huff_internal_calls};
 use alloy_primitives::Address;
-use comfy_table::{Attribute, Cell, Color, ContentArrangement, Row, Table, modifiers::UTF8_ROUND_CORNERS, presets::UTF8_FULL};
+use comfy_table::{Attribute, Cell, Color, ContentArrangement, Row, Table, presets::UTF8_FULL};
 use foundry_evm::decode::decode_console_logs;
 use foundry_evm::traces::{
     CallTraceDecoderBuilder, SparsedTraceArena, decode_trace_arena, identifier::SignaturesIdentifier, render_trace_arena_inner,
@@ -25,7 +25,7 @@ pub async fn print_test_report(results: Vec<TestResult>, report_kind: ReportKind
     match report_kind {
         ReportKind::Table => {
             let mut table = Table::new();
-            table.load_preset(UTF8_FULL).apply_modifier(UTF8_ROUND_CORNERS);
+            table.load_style(UTF8_FULL.with_rounded_corners());
             table.set_header(Row::from(vec![
                 Cell::new("Name").fg(Color::Magenta),
                 Cell::new("Return Data").fg(Color::Yellow),
