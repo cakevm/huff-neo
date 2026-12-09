@@ -2,7 +2,7 @@
 
 # Huff Neo Compiler changelog
 
-## Unreleased
+## [1.7.2] - 2026-12-09
 - Open `hnc test --debug` in Foundry's SolDB debugger, which replaces its previous terminal debugger.
 - Fix a test that ends without `stop` or `return` running into the tables placed after it.
 - Fix macro parameters named like an opcode or a keyword, such as `<pc>` or `<true>`, failing with "Invalid Argument Call Identifier".
